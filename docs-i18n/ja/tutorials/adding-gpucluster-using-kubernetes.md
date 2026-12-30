@@ -1,0 +1,47 @@
+---
+translation_status: translated
+---
+
+# Kubernetes を使った GPU クラスターの追加 { #adding-a-gpu-cluster-using-kubernetes }
+
+L2M Manage は、Kubernetes クラスターを GPU クラスターとして追加できます。
+
+## 事前準備 { #preparation }
+
+すべてのノードで runtime class をインストール・設定した Kubernetes クラスターを用意します。この例では k3s を使用します。
+
+## Kubernetes クラスターの作成 { #create-kubernetes-cluster }
+
+[Kubernetes クラスターの登録](../user-guide/cluster-management.md#register-kubernetes-cluster)の手順を参照してください。
+
+作成時には、次のオプションを設定できます。
+
+
+
+`Save` をクリックしてクラスターを作成します。
+
+`Kubernetes` クラスターの作成後、`Select Hardware Type` でハードウェアの種類を 1 つ以上選択します。CPU のみのクラスターでは `CPU Node` を選択します。
+
+
+
+`Next` をクリックすると、登録の準備状態を確認する環境チェックスクリプトが表示されます。k3s をインストールしたホストで実行します。
+
+
+
+Kubernetes の `runtimeclass` リソースは情報のレコードにすぎず、各ノードのコンテナーランタイムが正しく設定されていることを保証しません。対象 GPU ベンダーのランタイムが設定済みでないと、ワーカーは起動できません。
+
+`Run Command` ステップのスクリプトをコピーし、k3s をインストールしたホストで実行します。
+
+
+
+
+
+## ワーカーのプロビジョニングの待機 { #waiting-for-workers-to-be-provisioned }
+
+Kubernetes クラスターにマニフェストを適用したら、`Workers` ページにワーカーノードが表示されるまで待ちます。
+
+
+
+ワーカーが `Ready` になれば、モデルをデプロイできます。
+
+<!-- Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md. -->

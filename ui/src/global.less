@@ -1,0 +1,993 @@
+@import url('./config/theme/tokens.less');
+@import url('src/assets/styles/common.less');
+@import url('src/assets/styles/menu.less');
+@import url('src/assets/styles/driver.less');
+@import './assets/styles/message.less';
+@import url('./overrides.less');
+
+html[data-theme='realDark'] {
+  background: var(--color-bg-page);
+
+  .ant-result-image {
+    opacity: 0.9;
+  }
+}
+
+html[data-theme='light'] {
+  background-color: var(--color-bg-page);
+}
+
+.dot-separator {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--ant-color-text-quaternary);
+  vertical-align: middle;
+}
+
+body {
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+
+  &::-webkit-scrollbar {
+    width: 0;
+  }
+
+  .ant-tabs-tab {
+    transition: none !important;
+  }
+
+  .ant-pro-page-container-affix {
+    .ant-affix {
+      top: 0 !important;
+    }
+  }
+
+  .ant-modal-confirm-title {
+    display: none;
+  }
+
+  .ant-slider:hover .ant-slider-handle::after {
+    box-shadow: 0 0 0 var(--ant-slider-handle-line-width)
+      var(--ant-slider-track-hover-bg);
+  }
+
+  // table
+  .ant-table-wrapper {
+    .ant-table {
+      background: transparent !important;
+      color: var(--ant-color-text-secondary);
+    }
+
+    .ant-table-selection-column {
+      padding-inline-start: 16px !important;
+    }
+  }
+
+  .ant-table .ant-table-container table {
+    .ant-table-thead th.ant-table-column-sort {
+      background-color: transparent;
+
+      &::before {
+        background-color: var(--ant-table-header-split-color) !important;
+      }
+    }
+
+    .ant-checkbox {
+      .ant-checkbox-inner::after {
+        display: flex !important;
+      }
+    }
+
+    .ant-checkbox-indeterminate .ant-checkbox-inner::after {
+      display: flex !important;
+    }
+
+    .ant-table-thead {
+      tr {
+        background-color: var(--ant-color-fill-tertiary);
+
+        > th {
+          border: none;
+          padding-block: 0;
+          height: 44px;
+          background-color: transparent;
+          color: var(--color-text-table-header);
+          font-weight: 500;
+
+          &::before {
+            transition: none !important;
+          }
+        }
+      }
+    }
+
+    tr > td {
+      border-bottom: none;
+      height: var(--seal-table-row-min-height);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .ant-table.ant-table-small .ant-table-container table {
+    .ant-table-thead tr > th {
+      height: 36px;
+    }
+
+    tr > td {
+      height: auto;
+      min-height: 36px;
+    }
+  }
+
+  .ant-table .ant-table-tbody-virtual {
+    .ant-table-cell {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .ant-input-outlined,
+  .ant-input-number {
+    background: transparent !important;
+  }
+
+  // Scope to large controls only and read the runtime token so middle/small
+  // controls and local ConfigProvider `controlHeightLG` overrides take effect.
+  .ant-input-outlined.ant-input-lg,
+  .ant-input-affix-wrapper-lg,
+  .ant-select-lg,
+  .ant-picker-large {
+    height: var(--ant-control-height-lg);
+  }
+
+  // icon
+  .anticon {
+    &.size-16 {
+      font-size: 16px;
+    }
+  }
+
+  // ============== new theme style start ===============
+  .ant-pro-layout {
+    height: 100%;
+
+    .ant-pro-sider {
+      --sider-logo-expanded-size: 18px;
+      --sider-logo-collapsed-size: 24px;
+      --sider-logo-size: var(--sider-logo-expanded-size);
+      --sider-logo-area-height: calc(
+        var(--page-content-padding) + var(--page-header-height)
+      );
+      --sider-menu-icon-size: 16px;
+      --sider-gutter-inline: 12px;
+      --sider-expanded-menu-item-padding-inline: 12px;
+      --sider-collapsed-menu-item-padding-inline: 8px;
+      --sider-menu-item-padding-inline: var(
+        --sider-expanded-menu-item-padding-inline
+      );
+      --sider-expanded-width: 220px;
+
+      &.ant-pro-sider-collapsed {
+        --sider-logo-size: var(--sider-logo-collapsed-size);
+        --sider-logo-optical-offset: 0px;
+        --sider-menu-item-padding-inline: var(
+          --sider-collapsed-menu-item-padding-inline
+        );
+      }
+    }
+
+    .ant-pro-sider-footer {
+      padding-block: 6px 8px;
+      padding-left: calc(var(--sider-menu-item-padding-inline) - 8px);
+      transition: padding-left var(--ant-motion-duration-mid)
+        var(--ant-motion-ease-in-out);
+    }
+
+    .ant-pro-sider-actions-list-item {
+      padding: 0;
+
+      &:hover {
+        background-color: unset;
+      }
+    }
+
+    .ant-pro-sider-logo {
+      position: relative;
+      box-sizing: border-box;
+      margin-block-start: 0;
+      height: var(--sider-logo-area-height);
+      flex-shrink: 0;
+      // Align logo center and bottom edge with the inset page header
+      // (`--page-content-padding` top inset + `--page-header-height`).
+      padding-block: var(--page-content-padding) 0;
+      // Keep the expanded logo anchored in place; the collapsed mini mark offsets
+      // itself inside `.sider-brand-logo-stage` so neither logo drifts horizontally.
+      padding-inline: calc(
+          var(--sider-expanded-menu-item-padding-inline) +
+            (var(--sider-menu-icon-size) - var(--sider-logo-expanded-size)) /
+            2 + var(--sider-logo-optical-offset, 0px)
+        )
+        var(--sider-gutter-inline);
+      flex-direction: row;
+      justify-content: flex-start;
+      overflow: hidden;
+      border-block-end: none;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+
+      > a {
+        min-width: 0;
+        max-width: 100%;
+        justify-content: flex-start;
+
+        > h1:empty {
+          display: none;
+        }
+      }
+
+      .sider-brand-logo-stage {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        height: 100%;
+
+        .sider-brand-logo-full {
+          height: var(--sider-logo-expanded-size);
+          opacity: 1;
+          transition: opacity 0.14s var(--ant-motion-ease-out) 0.04s;
+
+          &.sider-brand-logo-padded {
+            // The built-in wordmark is 108px tall with 72px of visible artwork.
+            height: calc(var(--sider-logo-expanded-size) * 1.5);
+            // Let the sider reveal the wordmark without shrinking it mid-transition.
+            max-width: none;
+          }
+        }
+
+        .sider-brand-logo-mini {
+          position: absolute;
+          left: calc(
+            (
+                var(--sider-collapsed-menu-item-padding-inline) -
+                  var(--sider-expanded-menu-item-padding-inline)
+              ) +
+              (
+                var(--sider-logo-expanded-size) -
+                  var(--sider-logo-collapsed-size)
+              ) /
+              2
+          );
+          top: 50%;
+          transform: translateY(-50%);
+          height: var(--sider-logo-collapsed-size);
+          width: auto;
+          max-width: none;
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.09s var(--ant-motion-ease-out) 0s;
+        }
+
+        &.sider-brand-logo-stage-collapsed {
+          .sider-brand-logo-full {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.1s var(--ant-motion-ease-out) 0.08s;
+          }
+
+          .sider-brand-logo-mini {
+            opacity: 1;
+            pointer-events: auto;
+            transition: opacity 0.12s var(--ant-motion-ease-out) 0.1s;
+          }
+        }
+      }
+
+      .sider-brand-logo {
+        display: block;
+        height: var(--sider-logo-size);
+        width: auto;
+        max-width: 100%;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
+      .sider-brand-logo-padded {
+        // The built-in wordmark is 108px tall with 72px of visible artwork.
+        height: calc(var(--sider-logo-size) * 1.5);
+        // Let the sider reveal the wordmark without shrinking it mid-transition.
+        max-width: none;
+      }
+    }
+
+    .ant-pro-sider-logo {
+      .collapse-btn {
+        color: var(--ant-color-text-tertiary);
+        :hover {
+          color: var(--ant-color-text);
+        }
+      }
+    }
+  }
+
+  .ant-table .ant-table-tbody {
+    .ant-table-row {
+      border-radius: var(--table-td-radius);
+
+      > td {
+        border-bottom: 1px solid var(--ant-color-split);
+      }
+    }
+  }
+
+  // ============== new theme style end =================
+}
+
+// ======== menu style start ============
+.ant-pro-sider-collapsed-button {
+  display: none;
+}
+
+.ant-pro-base-menu-vertical-item-title,
+.ant-pro-base-menu-vertical-item-title-collapsed {
+  height: var(--ant-menu-item-height) !important;
+  line-height: var(--ant-menu-item-height) !important;
+}
+
+.ant-pro-layout {
+  height: 100vh;
+
+  .ant-menu-inline-collapsed {
+    .anticon {
+      font-size: 16px;
+    }
+  }
+
+  .ant-pro-sider-actions-list-collapsed {
+    margin-block-end: 0;
+  }
+
+  .ant-pro-page-container-children-container {
+    padding-block: var(--layout-content-blockpadding);
+    padding-inline: var(--layout-content-inlinepadding);
+  }
+
+  .ant-layout {
+    min-height: 100vh;
+    background: var(--ant-color-bg-container);
+  }
+
+  .ant-pro-layout-bg-list {
+    background: transparent !important;
+  }
+
+  .ant-pro-layout-container {
+    overflow-x: auto;
+    min-height: 100vh;
+  }
+
+  .ant-pro-sider {
+    .ant-pro-base-menu-inline-item-title {
+      gap: 12px;
+    }
+
+    .ant-menu {
+      .ant-menu-item.ant-menu-item-selected {
+        font-weight: 400;
+      }
+
+      .ant-menu-item-group-title.hide-submenu + .ant-menu-item-group-list {
+        display: none;
+      }
+    }
+  }
+}
+
+// ======== menu style end ============
+
+.ant-menu-submenu-popup {
+  .ant-menu-sub {
+    .ant-menu-item-only-child {
+      height: 40px;
+      line-height: 40px;
+
+      .anticon {
+        font-size: var(--font-size-base);
+      }
+    }
+  }
+}
+
+.user-menu-container {
+  .user-avatar.ant-menu-submenu {
+    .ant-menu-submenu-title {
+      padding-left: 10px;
+    }
+  }
+
+  &.user-menu-collapsed {
+    .ant-menu-submenu-title {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding-inline: unset !important;
+      width: 100%;
+      margin-inline: 0 !important;
+    }
+
+    .user-avatar.ant-menu-submenu {
+      .ant-menu-submenu-title {
+        padding: 0 !important;
+        display: flex;
+        justify-content: center;
+
+        .ant-menu-title-content {
+          display: none;
+        }
+      }
+    }
+
+    .sub-title {
+      display: none !important;
+    }
+  }
+
+  .ant-menu-submenu-title {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+  }
+}
+
+.ant-menu-submenu-popup > .ant-menu {
+  border-radius: var(--menu-border-radius-base);
+}
+
+// ======== monaco editor style ============
+.monaco-editor {
+  border-radius: 8px;
+}
+
+.ant-modal-centered.ant-modal-wrap {
+  &::-webkit-scrollbar {
+    width: 0;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &:hover {
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--scrollbar-handle-bg);
+      border-radius: 4px;
+    }
+  }
+}
+
+.custome-scrollbar {
+  &::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &:hover {
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--color-scrollbar-thumb);
+      border-radius: 4px;
+    }
+  }
+}
+
+.custom-scrollbar-horizontal {
+  &::-webkit-scrollbar {
+    height: var(--scrollbar-size);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &:hover {
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--color-scrollbar-thumb);
+      border-radius: 4px;
+    }
+  }
+}
+
+.rc-virtual-list-scrollbar {
+  width: var(--scrollbar-size) !important;
+}
+
+.ant-dropdown-menu
+  .ant-dropdown-menu-item.ant-dropdown-menu-item-danger:not(
+    .ant-dropdown-menu-item-disabled
+  ):hover {
+  background-color: var(--ant-color-error-bg) !important;
+  color: var(--color-status-error-text) !important;
+}
+
+.ant-image {
+  border-radius: var(--border-radius-base);
+  overflow: hidden;
+
+  .ant-image-mask {
+    background: rgba(0, 0, 0, 25%);
+  }
+}
+
+.ant-upload.ant-upload-drag {
+  background: none;
+}
+
+.background {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  background-color: var(--color-white-1);
+
+  &::after {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 1;
+    height: 100%;
+  }
+}
+
+.full-wrap::after {
+  content: '';
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.ant-pro-page-container {
+  .ant-page-header-heading {
+    min-width: max-content;
+  }
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+.skeleton-loading {
+  animation: skeleton-loading 2.5s ease infinite;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 4%) 25%,
+    rgba(0, 0, 0, 8%) 37%,
+    rgba(255, 255, 255, 4%) 63%
+  );
+  background-size: 400% 100%;
+}
+
+html[data-theme='realDark'] {
+  .skeleton-loading {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 4%) 25%,
+      rgba(255, 255, 255, 10%) 37%,
+      rgba(255, 255, 255, 4%) 63%
+    );
+    background-size: 400% 100%;
+  }
+
+  // Antd v6 overlay surface selectors: give elevated surfaces a crisp 1px rim
+  // in dark mode where dark drop-shadows alone merge into the dark canvas.
+  // Override Antd's `background-clip: padding-box` on `.ant-modal-container`
+  // so the translucent white border blends over the elevated surface rather
+  // than the black modal backdrop (where 10-12% white turns invisible).
+  .ant-modal .ant-modal-container,
+  .ant-drawer-section,
+  .ant-popover-container,
+  .ant-dropdown-menu,
+  .ant-select-dropdown:not(.cascader-popup-wrapper),
+  .ant-picker-panel-container,
+  .ant-notification-notice-wrapper,
+  .ant-message-notice-content {
+    background-clip: border-box;
+    border: 1px solid var(--color-border-overlay);
+  }
+}
+
+.ant-modal {
+  max-width: 100vw;
+
+  // 500, same as the drawer title below. A modal and a drawer are the same
+  // class of overlay, so leaving one at 600 would just move the inconsistency
+  // rather than remove it. Same reasoning as the drawer: an overlay title
+  // already gets its level from position.
+  .ant-modal-title {
+    font-weight: var(--font-weight-medium);
+  }
+
+  // Align native antd Modal and Modal.confirm footer button spacing/width
+  // with core-ui's ModalFooter / ConfirmModal (`16px` gap, `88px` min-width).
+  // Direct child `> .ant-btn` targets native modal buttons without affecting
+  // custom footers wrapped in ModalFooter or Space.
+  .ant-modal-footer,
+  .ant-modal-confirm-btns {
+    > .ant-btn {
+      min-width: 88px;
+    }
+
+    > .ant-btn + .ant-btn {
+      margin-inline-start: 16px;
+    }
+  }
+}
+
+// 500, matching the inline weight `GSDrawer` puts on its own title. Without
+// this the two disagree: 55 files reach a drawer through `GSDrawer` /
+// `FormDrawer` and render 500, while the ~8 that use antd's `Drawer` directly
+// fall through to antd's default `fontWeightStrong` (600) — the same kind of
+// title rendering at two weights depending on which component the page picked.
+//
+// Not deleted, set: deleting this rule restores antd's 600 rather than
+// removing the override's effect.
+//
+// 500 rather than 600 because an overlay title already has all the hierarchy
+// it needs from position — it sits alone at the top of a panel with a rule
+// under it. Weight would be a second channel saying the same thing.
+.ant-drawer .ant-drawer-title {
+  font-weight: var(--font-weight-medium);
+}
+
+.ant-cascader-menu-item.ant-cascader-menu-item-active {
+  background-color: var(--ant-select-option-selected-bg) !important;
+}
+
+.ant-cascader-dropdown .ant-cascader-menu {
+  flex-grow: unset;
+}
+
+// Menu chrome shared by both placements of the model/GPU cascader dropdown.
+// Border is left to the caller: the pinned variant drops its top edge.
+.cascader-popup-menus() {
+  .ant-cascader-menus {
+    align-items: stretch;
+  }
+
+  &.gpu-selector {
+    .ant-cascader-menu {
+      max-height: 400px;
+      height: unset;
+    }
+    .ant-cascader-menu:last-child {
+      flex: auto;
+
+      .ant-cascader-menu-item {
+        display: flex;
+
+        .ant-cascader-checkbox {
+          align-self: flex-start;
+          margin-top: 5px;
+        }
+      }
+    }
+  }
+
+  .ant-cascader-menu {
+    overflow-x: hidden;
+
+    &::-webkit-scrollbar {
+      width: var(--scrollbar-size);
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background-color: transparent;
+      border-radius: 4px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background-color: transparent;
+    }
+
+    &:hover {
+      &::-webkit-scrollbar-thumb {
+        background-color: var(--color-scrollbar-thumb);
+        border-radius: 4px;
+      }
+    }
+
+    .ant-cascader-menu-item-content {
+      width: 100%;
+      padding-right: 11px;
+    }
+  }
+}
+
+// Pinned placement: the popup is rendered into the field wrapper
+// (`getPopupContainer={(node) => node.parentNode}`), so it is hard-anchored to
+// the bottom edge of the 53px-tall labeled input and stretched to its width.
+.cascader-popup-wrapper {
+  width: 100%;
+  border: 1px solid var(--ant-color-border);
+  inset: 53px auto auto 0 !important;
+  border-radius: 0 0 var(--border-radius-base) var(--border-radius-base);
+  border-top: none;
+  .cascader-popup-menus();
+}
+
+// Floating placement: for a field inside a container that would clip a popup
+// parented to it (e.g. CollapseContainer animates height with overflow:
+// hidden), the popup goes to `document.body` and antd positions it. No inset
+// pin here — that is what would drop a body-rendered popup in the top-left
+// corner of the viewport.
+.cascader-popup-floating {
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--border-radius-base);
+  .cascader-popup-menus();
+}
+
+.ant-tooltip {
+  max-width: var(--width-tooltip-max);
+
+  .ant-tooltip-content {
+    .ant-tooltip-inner {
+      max-width: var(--width-tooltip-max);
+
+      .text-tertiary {
+        color: var(--color-white-secondary);
+      }
+
+      a {
+        color: var(--ant-blue);
+
+        &:hover {
+          color: var(--ant-blue-5);
+        }
+      }
+    }
+  }
+}
+
+.light-downloading-tooltip {
+  &.ant-tooltip .ant-tooltip-arrow::before {
+    background: var(--color-spotlight-bg);
+  }
+}
+
+.tooltip-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  background-color: transparent;
+  min-width: 100px;
+  max-width: 500px;
+
+  &.scatter {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(48%, 1fr));
+    gap: 8px;
+  }
+
+  &.tooltip-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+
+    .tooltip-x-name {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .tooltip-x-name {
+    font-size: var(--font-size-small);
+    color: var(--ant-color-text-tertiary);
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  // BarChart emits this element only when tooltipTotalLabel is provided.
+  .tooltip-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ant-color-border-secondary);
+    color: var(--ant-color-text);
+  }
+
+  .tooltip-item {
+    color: var(--ant-color-text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .tooltip-item-name {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .tooltip-item-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 5px;
+      flex-shrink: 0;
+    }
+
+    .tooltip-item-title {
+      margin-right: 2px;
+      display: inline-block;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tooltip-value {
+      margin-left: 10px;
+      flex-shrink: 0;
+      color: var(--ant-color-text);
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+  }
+
+  // BarChart emits this element only when a limited preview has hidden items.
+  .tooltip-overflow {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ant-color-border-secondary);
+    color: var(--ant-color-text-tertiary);
+    white-space: normal;
+  }
+}
+
+// ECharts adds this class only for BarChart's opt-in scrollable HTML tooltip.
+.bar-chart-scrollable-tooltip {
+  max-height: min(60vh, 480px);
+  max-width: calc(100vw - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ant-color-fill) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--ant-color-fill);
+    border-radius: 4px;
+  }
+
+  .tooltip-wrapper {
+    background: inherit;
+  }
+
+  .tooltip-x-name {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: inherit;
+  }
+
+  @media (max-width: 600px) {
+    .tooltip-wrapper.tooltip-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+// This class is used only by the grouped usage details modal's Ant List.
+.usage-group-detail-list .ant-list-item {
+  padding-inline: 12px;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--ant-color-fill-tertiary);
+  }
+}
+
+.usage-group-detail-list.ant-list-split .ant-list-item:last-child {
+  border-block-end: 1px solid var(--ant-color-split);
+}
+
+.ant-pro-sider-logo + div {
+  display: flex;
+  overflow: hidden;
+  &::-webkit-scrollbar {
+    width: 0;
+  }
+}
+
+.ant-notification .ant-notification-notice-close {
+  width: fit-content !important;
+}
+
+.desc-block {
+  border-radius: var(--border-radius-mini);
+  background-color: rgb(89 89 89);
+  font-weight: var(--font-weight-semibold);
+  padding: 2px;
+}
+
+.note-text {
+  font-size: var(--font-size-base);
+  color: var(--ant-color-text-tertiary);
+  font-weight: var(--font-weight-medium);
+}
+
+.ant-progress-line {
+  font-size: var(--font-size-small);
+}
+
+.ant-pro-page-container-affix .ant-affix .ant-pro-page-container-warp {
+  box-shadow: none;
+  border-bottom: 1px solid var(--ant-color-split);
+
+  .ant-page-header-heading-title {
+    color: var(--ant-color-text) !important;
+  }
+}
+
+.ant-page-header .ant-page-header-heading-extra {
+  margin-block: 0;
+}
+
+.ant-pro-footer-bar {
+  padding-inline: 0 !important;
+}
+
+.ant-modal-root .ant-modal-mask.ant-modal-mask-blur {
+  backdrop-filter: blur(2px);
+}
+
+.ant-drawer .ant-drawer-mask.ant-drawer-mask-blur {
+  backdrop-filter: blur(2px);
+}
+
+.ant-pro-grid-content {
+  padding-inline-end: var(--page-content-padding);
+  padding-block: var(--page-content-padding);
+}
+.ant-select-multiple .ant-select-content {
+  height: 100%;
+}

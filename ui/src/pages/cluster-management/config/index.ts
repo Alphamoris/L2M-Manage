@@ -1,0 +1,302 @@
+import { StatusMaps } from '@/config';
+import { StatusType } from '@/config/types';
+import { NODE_LAYER_NAME } from './types';
+
+export {
+  generateK8sRegisterCommand,
+  isNoWorkerSelection
+} from './worker-registration';
+
+export const ClusterStatusValueMap = {
+  Provisioning: 'provisioning',
+  Ready: 'ready',
+  Provisioned: 'provisioned',
+  Pending: 'pending'
+};
+
+export const ClusterStatusLabelMap = {
+  [ClusterStatusValueMap.Provisioning]: 'Provisioning',
+  [ClusterStatusValueMap.Ready]: 'Ready',
+  [ClusterStatusValueMap.Provisioned]: 'Provisioned',
+  [ClusterStatusValueMap.Pending]: 'Pending'
+};
+
+export const ClusterStatus: Record<string, StatusType> = {
+  [ClusterStatusValueMap.Provisioning]: StatusMaps.transitioning,
+  [ClusterStatusValueMap.Ready]: StatusMaps.success,
+  [ClusterStatusValueMap.Provisioned]: StatusMaps.transitioning,
+  [ClusterStatusValueMap.Pending]: StatusMaps.transitioning
+};
+
+export const ProviderValueMap = {
+  Kubernetes: 'Kubernetes',
+  DigitalOcean: 'DigitalOcean',
+  // Matches the backend's `ClusterProvider` enum, which is what
+  // `cluster.provider` / `cloud_credential.provider` store.
+  Shuihua: 'Shuihua',
+  Docker: 'Docker',
+  HuaweiCloud: 'HuaweiCloud',
+  AliCloud: 'AlibabaCloud',
+  TencentCloud: 'TencentCloud',
+  AWS: 'AWS'
+};
+
+export type ProviderType = keyof typeof ProviderValueMap | null | undefined;
+
+export const ProviderLabelMap = {
+  [ProviderValueMap.Kubernetes]: 'Kubernetes',
+  [ProviderValueMap.DigitalOcean]: 'DigitalOcean',
+  // Display-only brand name; the API identity is the bare `Shuihua` above.
+  [ProviderValueMap.Shuihua]: 'SHUIHUA FUTURE',
+  [ProviderValueMap.Docker]: 'Docker'
+};
+
+/**
+ * Mirrors the backend's `DOCKER_HUB_REGISTRY_HOSTS` (`routes/clusters.py`).
+ * Shuihua instances cannot reach Docker Hub, so a registry resolving to one of
+ * these hosts is rejected on submit — we check it in the form to fail fast.
+ */
+export const DOCKER_HUB_REGISTRY_HOSTS = [
+  'docker.io',
+  'index.docker.io',
+  'registry-1.docker.io',
+  'registry.hub.docker.com'
+];
+
+/**
+ * The registry host, as the backend's `is_docker_hub_registry` compares it:
+ * scheme, port and path dropped. `https://docker.io/library` and
+ * `docker.io:443` are the same unreachable host as a bare `docker.io`, and the
+ * point of checking here is to say so before the submit does.
+ */
+const registryHost = (registry: string) =>
+  registry
+    .trim()
+    .replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
+    .replace(/^\/+/, '')
+    .split('/')[0]
+    .split(':')[0]
+    .toLowerCase();
+
+export const isDockerHubRegistry = (registry: string) =>
+  DOCKER_HUB_REGISTRY_HOSTS.includes(registryHost(registry));
+
+/**
+ * Registries a Shuihua instance can actually pull L2M Manage images from.
+ *
+ * Suggestions, *not* a whitelist: the backend only denies Docker Hub hosts, so
+ * a company's own Harbor / mirror has to stay typeable — which is why the
+ * field is an AutoComplete rather than a Select.
+ */
+export const SHUIHUA_REGISTRY_SUGGESTIONS = [
+  'quay.io',
+  'swr.cn-south-1.myhuaweicloud.com'
+];
+
+/**
+ * Compact display name for tight slots — currently only the create wizard's
+ * step-0 subtitle, which sits inline right after the step title. Falls back to
+ * the full brand name, so a provider only needs an entry here when that name
+ * is too long for the slot.
+ */
+export const ProviderShortLabelMap: Record<string, string> = {
+  [ProviderValueMap.Shuihua]: 'SHUIHUA'
+};
+
+export const getProviderShortLabel = (
+  provider?: ProviderType | string | null
+) =>
+  (provider &&
+    (ProviderShortLabelMap[provider] || ProviderLabelMap[provider])) ||
+  provider ||
+  '';
+
+/**
+ * Providers whose clusters L2M Manage provisions through a cloud API: they are
+ * created against a cloud credential + region and get their workers from node
+ * pools, instead of a worker registration command (Docker / Kubernetes).
+ *
+ * Everything that used to be hardcoded as `provider === DigitalOcean` — the
+ * credential/region form block, the node-pool wizard step, the expandable
+ * pool rows, the "Add Node Pool" row action — is keyed off this list, so a new
+ * cloud provider only has to be added here plus in `cloudProviderAdapters`.
+ */
+export const CloudProviderList = [
+  ProviderValueMap.DigitalOcean,
+  ProviderValueMap.Shuihua
+];
+
+export const isCloudProvider = (provider?: ProviderType | string | null) =>
+  !!provider && CloudProviderList.includes(provider as string);
+
+/**
+ * Example shown in the "L2M Manage Server URL" field's tip, per provider. A
+ * Kubernetes worker reaches the server through an in-cluster Service, so its
+ * example is a Service DNS name; every other provider's workers are plain
+ * hosts on the network — a Docker daemon or a cloud instance — and dial an
+ * `ip:port` instead.
+ */
+export const getServerUrlExample = (provider?: ProviderType | string | null) =>
+  provider === ProviderValueMap.Kubernetes
+    ? 'http://l2m-manage-server-cluster-ip.l2m-manage-system.svc:30080'
+    : 'http://192.168.1.100:80';
+
+// Labels for the keys a provider may report in an instance type's `specInfo`
+// (see `cloudProviderAdapters`); an unmapped key falls back to the key itself.
+export const instanceTypeFieldMap = {
+  vram: 'VRAM',
+  vcpus: 'vCPUs',
+  ram: 'RAM',
+  bootDisk: 'Boot Disk',
+  scratchDisk: 'Scratch Disk',
+  minDiskSize: 'Min Disk Size',
+  size: 'Size',
+  // Shuihua reports a spec template's model, price and stock instead of a
+  // hardware breakdown.
+  gpuModel: 'GPU Model',
+  pricePerHour: 'Price',
+  remaining: 'Remaining'
+};
+
+export const vendorIconMap = {
+  amd: 'icon-amd',
+  nvidia: 'icon-nvidia1',
+  rockyLinux: 'icon-rocky-linux',
+  almaLinux: 'icon-alma-linux',
+  ubuntu: 'icon-ubuntu',
+  centOs: 'icon-centos',
+  debian: 'icon-debian',
+  fedora: 'icon-fedora'
+};
+
+export const CloudOptionItems = [
+  {
+    label: 'Volumes',
+    key: 'volumes'
+  }
+];
+
+export const hostTypeOptions = [
+  {
+    label: 'clusters.volume.hostPath.type.directory',
+    locale: true,
+    value: 'Directory'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.directoryOrCreate',
+    locale: true,
+    value: 'DirectoryOrCreate'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.file',
+    locale: true,
+    value: 'File'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.fileOrCreate',
+    locale: true,
+    value: 'FileOrCreate'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.socket',
+    locale: true,
+    value: 'Socket'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.charDevice',
+    locale: true,
+    value: 'CharDevice'
+  },
+  {
+    label: 'clusters.volume.hostPath.type.blockDevice',
+    locale: true,
+    value: 'BlockDevice'
+  }
+];
+
+export const sourceTypeOptions = [
+  {
+    label: 'clusters.volume.sourceType.hostPath',
+    locale: true,
+    value: 'hostPath'
+  },
+  {
+    label: 'clusters.volume.sourceType.pvc',
+    locale: true,
+    value: 'persistentVolumeClaim'
+  }
+  // {
+  //   label: 'clusters.volume.sourceType.configMap',
+  //   locale: true,
+  //   value: 'configMap'
+  // }
+];
+
+// Display names for layer ids we recognise. Named here rather than from the
+// API's `name`, which is an untranslated fallback; an id with no entry shows
+// its own name verbatim.
+//
+// 🔑 Only `room` · `row` · `rack` (+ the `host` leaf) are built in — that is
+// the whole vocabulary the server now ships. The rest are kept on purpose:
+// this is keyed by a layer's **canonical name**, so an l2m-manage who adds a
+// layer and calls it `accelerator_domain`, `switch`, `zone` or `region` gets a
+// translated column header for free, in five languages, at no cost to us. An
+// entry here asserts nothing about whether the server knows the field; it only
+// says "if this name turns up, here is what to call it".
+//
+// Keyed by name and never by id, now that the two are different things. A
+// layer's id is a registry number (`builtin-000003`, `custom-a7f3c1`) and has
+// no translation; its name is the word.
+//
+// Which is also why nothing was deleted when `region` / `zone` / `switch` /
+// `accelerator_domain` stopped being built in: deleting an entry can only
+// downgrade a custom layer's header from «接入交换机» to `switch`.
+export const TopologyFieldLabelMap: Record<string, string> = {
+  region: 'clusters.topology.field.region',
+  zone: 'clusters.topology.field.zone',
+  room: 'clusters.topology.field.room',
+  row: 'clusters.topology.field.row',
+  rack: 'clusters.topology.field.rack',
+  switch: 'clusters.topology.field.switch',
+  accelerator_domain: 'clusters.topology.field.acceleratorDomain',
+  [NODE_LAYER_NAME]: 'clusters.topology.field.host'
+};
+
+// One-line "what goes here" per known id, for the column picker. Same rule as
+// the label map above.
+export const TopologyFieldHintMap: Record<string, string> = {
+  region: 'clusters.topology.field.region.tips',
+  zone: 'clusters.topology.field.zone.tips',
+  room: 'clusters.topology.field.room.tips',
+  row: 'clusters.topology.field.row.tips',
+  rack: 'clusters.topology.field.rack.tips',
+  switch: 'clusters.topology.field.switch.tips',
+  accelerator_domain: 'clusters.topology.field.acceleratorDomain.tips'
+};
+
+export const topologyFieldLabel = (
+  intl: { formatMessage: (d: { id: string }) => string },
+  name: string,
+  fallback?: string | null
+) =>
+  TopologyFieldLabelMap[name]
+    ? intl.formatMessage({ id: TopologyFieldLabelMap[name] })
+    : fallback || name;
+
+/**
+ * What to call a layer: the l2m-manage's word if they set one, our translation
+ * of its canonical name otherwise.
+ *
+ * `displayName` wins and is **not** translated, which is the point of storing
+ * it — it is the l2m-manage's wording, and running it through a catalogue keyed
+ * by English slugs would either miss (fine) or hit by accident and render
+ * something they never typed.
+ */
+export const topologyLayerLabel = (
+  intl: { formatMessage: (d: { id: string }) => string },
+  layer: { name: string; display_name?: string | null } | null | undefined
+) =>
+  layer?.display_name ||
+  topologyFieldLabel(intl, layer?.name || '', layer?.name);
+
+/* Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md. */

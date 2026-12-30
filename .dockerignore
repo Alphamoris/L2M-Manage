@@ -1,0 +1,25 @@
+build/
+dist/
+
+**/__pycache__/
+.mypy_cache/
+
+**/third_party/bin
+*.ma
+
+.cache/
+.python-version
+.data
+
+# Offline docs are built in their own stage.
+l2m_manage/help/
+mkdocs.offline.generated.yml
+
+.git/
+.venv/
+ui/node_modules/
+ui/dist/
+ui/src/.umi*/
+l2m_manage/ui/
+
+# Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md.

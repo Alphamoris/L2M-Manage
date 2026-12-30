@@ -1,0 +1,29 @@
+apiVersion: v2
+name: l2m-manage-chart
+version: 0.1.0
+description: L2M Manage GPU orchestration and model serving
+appVersion: "0.0.0"
+keywords:
+  - ai
+  - gpu
+  - stack
+kubeVersion: ">=1.30.0-0"
+dependencies:
+  # Checked in as unpacked source so the L2M Manage mirror image paths keep
+  # working; charts/higress-core/L2M_MANAGE-PATCHES.md lists the edits.
+  - name: higress-core
+    version: "2.2.8"
+    condition: higress-core.enabled
+  # The l2m-manage's chart version and appVersion are kept equal upstream, and its
+  # image tag defaults to `v<appVersion>`, so this pin selects the l2m-manage image
+  # as well. It must track `__operator_version__` in l2m_manage/__init__.py —
+  # asserted by tests/charts/test_l2m_manage_version_pin.py and patched by CI.
+  #
+  # Gated on `worker.enabled`: the l2m-manage exists to run worker workloads, so a
+  # server-only install has no use for it.
+  - name: gpustack-operator
+    version: "0.13.4"
+    repository: "https://docs.gpustack.ai/gpustack-operator/charts"
+    condition: worker.enabled
+
+# Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md.

@@ -1,0 +1,14 @@
+L2M Manage
+Copyright (c) 2026 Dhanush Kumar S
+
+This product includes software derived from GPUStack and GPUStack UI.
+Copyright (c) 2024-2026 The GPUStack authors.
+Licensed under the Apache License, Version 2.0; see LICENSE and ui/LICENSE.
+Source: https://github.com/gpustack/gpustack
+UI source: https://github.com/gpustack/gpustack-ui
+
+L2M Manage customization dated 2026-12-30 changes product names, package and
+configuration namespaces, branding assets, documentation, and build workflows.
+The original Git histories are not included. Third-party dependency names,
+published artifact coordinates, and integration protocols retain their identifiers.
+See MODIFICATIONS.md for the customization inventory.

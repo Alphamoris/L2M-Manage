@@ -1,0 +1,86 @@
+---
+translation_status: translated
+---
+
+# 与 Claude Code 集成 { #integrate-with-claude-code }
+
+Claude Code 是 Anthropic 提供的智能体编程工具。L2M Manage 上的模型部署兼容 Anthropic API，因此可以将 Claude Code 连接到 L2M Manage，用于代码生成。本指南通过让 Claude Code 创建一个 Flappy Bird 游戏，介绍接入步骤并验证集成结果。
+
+## 前提条件 { #prerequisites }
+
+- 一张或多张 GPU，总显存至少 100 GB。
+- L2M Manage 已安装并运行。
+- 可以访问 Hugging Face 或 ModelScope，以下载模型文件。
+
+!!! note
+
+    本指南使用一张 NVIDIA H200 GPU，以 FP8 量化运行 `Qwen3-Coder-Next` 模型。
+
+## 部署模型 { #deploy-the-model }
+
+1. 在 L2M Manage 界面中打开 **Model Catalog** 页面。
+2. 搜索 `Qwen3-Coder-Next`，使用默认配置部署。
+
+
+
+3. 部署完成后，即可通过 Anthropic 兼容 API 进行推理。
+
+
+
+## 创建 API 密钥 { #create-an-api-key }
+
+1. 打开 **Access Control** > **API Keys** 页面，点击 **Add API Key**。
+2. 输入名称，点击 **Save**。
+3. 复制 API 密钥并保存，供后续使用。
+
+
+
+## 安装 Claude Code { #install-claude-code }
+
+按照 [Claude Code 文档](https://github.com/anthropics/claude-code)在系统中安装 Claude Code。
+
+## 安装 CC-Switch（可选） { #install-cc-switch-optional }
+
+可使用 CC-Switch 或类似工具，在不同模型提供商之间切换。此步骤可选，也可以手动配置 Claude Code 或使用其他工具。
+
+按照 [CC-Switch 文档](https://github.com/farion1231/cc-switch)完成安装。
+
+## 为 Claude Code 配置 L2M Manage { #configure-claude-code-with-l2m-manage }
+
+1. 打开 CC-Switch，添加自定义提供商，填写：
+
+   - **Provider Name**：`L2M Manage`
+   - **API Endpoint**：L2M Manage Server 的 URL
+   - **API Key**：前面创建的 API 密钥
+
+2. 将所有模型配置为使用 `qwen3-coder-next`。
+
+
+
+## 测试集成 { #test-the-integration }
+
+1. 创建新目录并启动 Claude Code：
+
+   ```bash
+   mkdir flappybird && cd flappybird
+   claude
+   ```
+
+2. 使用 `/status` 命令验证配置。
+3. 尝试一个示例任务，例如让 Claude Code 创建 Flappy Bird 游戏：
+
+   ```
+   Write a Flappy Bird game.
+   ```
+
+
+
+4. Claude Code 完成后，在浏览器中打开生成的 HTML 文件，测试运行结果。
+
+
+
+## 总结 { #conclusion }
+
+本指南介绍了将 Claude Code 接入 L2M Manage，并使用它生成 Flappy Bird 游戏的完整流程。可以继续尝试更复杂的编程任务，并通过 L2M Manage 提供模型推理服务。
+
+<!-- Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md. -->

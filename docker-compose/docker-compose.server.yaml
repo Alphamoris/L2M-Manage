@@ -1,0 +1,15 @@
+services:
+  l2m-manage-server:
+    image: ${IMAGE_REGISTRY:-docker.io}/${IMAGE_NAMESPACE:-l2m-manage}/l2m-manage:${L2M_MANAGE_TAG:-latest}
+    container_name: l2m-manage-server
+    restart: unless-stopped
+    stop_grace_period: 60s
+    volumes:
+      - l2m-manage-data:/var/lib/l2m-manage
+    ports:
+      - "80:80"
+
+volumes:
+  l2m-manage-data: {}
+
+# Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md.

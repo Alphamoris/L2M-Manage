@@ -1,0 +1,145 @@
+# Running DeepSeek R1 671B with Distributed Ascend MindIE
+
+This tutorial guides you through the process of configuring and running the original **DeepSeek R1 671B** using **Distributed Ascend MindIE** on a L2M Manage cluster.
+
+Due to the extremely large size of the model, distributed inference across multiple workers is usually required.
+
+L2M Manage enables easy setup and orchestration of distributed inference using Ascend MindIE, making it possible to run massive models like DeepSeek R1 with minimal manual configuration.
+
+## Prerequisites
+
+Before you begin, make sure the following requirements are met:
+
+- You have access to a sufficient number of Linux nodes, each equipped with the required Ascend Atlas AI processors. For example:
+
+<div class="center-table" markdown>
+
+| **Server(NPU)**           | **Number of Nodes** |
+| ------------------------- | ------------------- |
+| Atlas 800T A2 (910B3 x 8) | 4                   |
+
+</div>
+
+- All nodes need to support Huawei Collective Communication adaptive Protocol (HCCP), installed Huawei Collective Communication Library (HCCL), and enabled Huawei Cache Coherence System (HCCS).
+- Model files should be downloaded to the same path on each node. While L2M Manage supports on-the-fly model downloading, pre-downloading is recommended as it can be time consuming depending on the network speed.
+
+!!! note
+
+    - In this tutorial, we assume a setup of 4 nodes, each equipped with 8 910B3 NPUs and connected via 200G Huawei Cache Conherence Network (HCCN).
+    - Atlas NPUs do not support the FP8 precision originally used by DeepSeek R1. Hence, we use the BF16 version from [Unsloth](https://huggingface.co/unsloth/DeepSeek-R1-BF16).
+
+## Step 1: Install L2M Manage Server
+
+According to the [Installation](../installation/installation.md), you can use the following command to start the L2M Manage server:
+
+```bash
+sudo docker run -d --name l2m-manage \
+    --restart unless-stopped \
+    -p 80:80 \
+    --volume l2m-manage-data:/var/lib/l2m-manage \
+    --volume /path/to/your/model:/path/to/your/model \
+    l2m-manage/l2m-manage
+```
+
+!!! note
+
+    - Replace `/path/to/your/model` with the actual path on your system where the DeepSeek R1 model files are stored.
+
+After L2M Manage server is up and running, run the following commands to get the initial admin password:
+
+```bash
+sudo docker exec l2m-manage \
+    cat /var/lib/l2m-manage/initial_admin_password
+
+```
+
+## Step 2: Access L2M Manage UI
+
+Login to the L2M Manage UI using the `admin` user and the obtained password.
+
+```
+http://your_l2m_manage_server_ip_or_hostname
+```
+
+## Step 3: Install L2M Manage Workers
+
+Navigate to the `Workers` page in the L2M Manage UI, click `Add Worker` button to get the command for adding workers.
+
+And then on **each worker node**, run the worker adding command to start a L2M Manage worker:
+
+```bash
+sudo docker run -d --name l2m-manage \
+    --restart unless-stopped \
+    --privileged \
+    --env "ASCEND_VISIBLE_DEVICES=$(sudo ls /dev/davinci* | head -1 | grep -o '[0-9]\+' || echo "0")" \
+    --network host \
+    --volume /var/run/docker.sock:/var/run/docker.sock \
+    --volume l2m-manage-data:/var/lib/l2m-manage \
+    --volume /path/to/your/model:/path/to/your/model \
+    --runtime ascend \
+    l2m-manage/l2m-manage \
+    --server-url http://your_l2m_manage_server_ip_or_hostname \
+    --token your_l2m_manage_cluster_token
+
+```
+
+!!! note
+
+    - Replace the placeholder paths, IP address/hostname, and cluster token accordingly.
+    - Replace `/path/to/your/model` with the actual path on your system where the DeepSeek R1 model files are stored.
+    - Ensure `hccn_tool` is installed and configured correctly on your system. This is required for discovering the HCCN network communication.
+
+After all workers are added, return to the L2M Manage UI.
+
+Navigate to the `Workers` page to verify that all workers are in the Ready state and their GPUs are listed.
+
+
+
+## Step 4: Deploy the DeepSeek R1 Model
+
+1. Go to the `Deployments` page.
+2. Click `Deploy Model`.
+3. Select `Local Path` as your source.
+4. Enter a name (e.g., `DeepSeek-R1`) in the `Name` field.
+5. Specify the `Model Path` as the directory that contains the DeepSeek R1 model files on each worker node.
+6. Ensure the `Backend` is set to `Ascend MindIE`.
+7. Expand `Advanced`, append following parameters to `Backend Parameters`:
+   - `--data-parallel-size=4`
+   - `--tensor-parallel-size=8`
+   - `--moe-tensor-parallel-size=1`
+   - `--moe-expert-parallel-size=32`
+   - `--npu-memory-fraction=0.95`, since we are using Data Parallelism, the memory fraction should be set to 0.95 to ensure efficient memory usage across all NPUs.
+8. After passing the compatibility check, click `Save` to deploy.
+
+
+
+
+## Step 5: Monitor Deployment
+
+You can monitor the deployment status on the `Deployments` page. Hover over `distributed across workers` to view GPU and worker usage. Click `View Logs` to see real-time logs showing model loading progress. It may take a few minutes to load the model.
+
+
+
+After the model is running, navigate to the `Workers` page to check GPU utilization. Ascend MindIE uses 95% of NPU memory with above settings.
+
+
+
+## Step 6: Run Inference via Playground
+
+Once the model is deployed and running, you can test it using the L2M Manage Playground.
+
+1. Navigate to the `Playground` -> `Chat`.
+2. If only one model is deployed, it will be selected by default. Otherwise, use the dropdown menu to choose `DeepSeek-R1`.
+3. Enter prompts and interact with the model.
+
+
+
+You can also use the `Compare` tab to test concurrent inference scenarios.
+
+
+
+You have now successfully deployed and run DeepSeek R1 671B using Distributed Ascend MindIE on a L2M Manage cluster. Explore the model's performance and capabilities in your own applications.
+
+For further assistance, feel free to reach out to the L2M Manage community or support team.
+
+<!-- Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md. -->

@@ -1,0 +1,16 @@
+apiVersion: 1
+
+providers:
+  - name: "L2M Manage-dashboards"
+    orgId: 1
+    folder: ""
+    folderUid: ""
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: false
+    options:
+      path: /etc/dashboards
+      foldersFromFilesStructure: true
+
+# Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md.

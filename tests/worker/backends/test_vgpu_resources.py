@@ -1,0 +1,832 @@
+"""
+Tests for the vGPU (gpu_type_selector) translation in the worker backend:
+
+- ``_get_configured_resources`` emits the l2m-manage-recognized exclusive /
+  sliced / partitioned resource keys instead of the whole-card device key.
+- ``_transform_workload_plan`` hands the selector's InstanceType name to the
+  runtime via ``WorkloadPlan.instance_type`` (the runtime owns Kueue queue
+  admission; l2m-manage carries no Kueue code).
+- Non-vGPU deployments stay bit-identical.
+"""
+
+import types
+
+import pytest
+
+from gpustack_runtime.deployer import WorkloadPlan
+
+import l2m_manage.worker.backends.base as base_module
+from l2m_manage.schemas.models import GPUTypeSelector, ModelInstance, SourceEnum
+from l2m_manage.worker.backends.custom import CustomServer
+
+# An l2m-manage-style InstanceType name (see docs/user-guide/gpuservice-instance-types.md).
+TYPE_NAME = "l2m-manage--generic-ln-x64-12c-46g--nvidia-a10g-1d"
+
+
+def _gpu_device(index=0, device_type="cuda"):
+    return types.SimpleNamespace(
+        index=index,
+        type=device_type,
+        runtime_version="12.8",
+        arch_family=None,
+    )
+
+
+def _backend(
+    gpu_type_selector=None,
+    gpu_type="cuda",
+    gpu_indexes=None,
+    gpu_devices=None,
+):
+    backend = CustomServer.__new__(CustomServer)
+    backend._model = types.SimpleNamespace(gpu_type_selector=gpu_type_selector)
+    backend._model_instance = ModelInstance(
+        name="instance",
+        model_id=1,
+        model_name="model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        gpu_indexes=gpu_indexes if gpu_indexes is not None else [0],
+        gpu_type=gpu_type,
+    )
+    if gpu_devices is None:
+        gpu_devices = [_gpu_device(device_type=gpu_type or "cuda")]
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        status=types.SimpleNamespace(gpu_devices=gpu_devices),
+    )
+    return backend
+
+
+# --- vGPU resource translation --- #
+
+
+def test_vgpu_soft_slice_resources():
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=40,
+            accelerator_sliced_cores_percentage=40,
+        ),
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {
+        "nvidia.com/gpu.sliced": "1",
+        "nvidia.com/gpu.sliced.memory-percentage": "40",
+        "nvidia.com/gpu.sliced.cores-percentage": "40",
+    }
+
+
+def test_vgpu_unset_cores_percentage_defaults_to_100():
+    # The schema mirrors the l2m-manage webhook defaulting rule: an unset cores
+    # percentage defaults to 100 (a full compute budget).
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME, accelerator_sliced_memory_percentage=30
+        ),
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {
+        "nvidia.com/gpu.sliced": "1",
+        "nvidia.com/gpu.sliced.memory-percentage": "30",
+        "nvidia.com/gpu.sliced.cores-percentage": "100",
+    }
+
+
+def test_vgpu_zero_percentage_is_exclusive_whole_card():
+    # Both 0 means whole-card exclusive: the bare base resource, requested
+    # through the type-based path (never the whole-card device key, and no
+    # slicing keys — the l2m-manage webhook rejects percentage budgets of 0).
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=0,
+            accelerator_sliced_cores_percentage=0,
+        ),
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {"nvidia.com/gpu": "1"}
+
+
+def test_vgpu_whole_card_exclusive_works_on_amd():
+    # Exclusive also works on pools without slicing capability (e.g. AMD).
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=0,
+            accelerator_sliced_cores_percentage=0,
+        ),
+        gpu_type="rocm",
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {"amd.com/gpu": "1"}
+
+
+def test_vgpu_partitioned_profile_resources():
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME, accelerator_partitioned_profile="1g.5gb"
+        ),
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {
+        "nvidia.com/gpu.partitioned": "1",
+        "nvidia.com/gpu.partitioned.mig-1g.5gb": "1",
+    }
+
+
+def test_vgpu_amd_resource_base():
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=50,
+        ),
+        gpu_type="rocm",
+        gpu_indexes=[],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {
+        "amd.com/gpu.sliced": "1",
+        "amd.com/gpu.sliced.memory-percentage": "50",
+        "amd.com/gpu.sliced.cores-percentage": "100",
+    }
+
+
+def test_vgpu_resource_base_falls_back_to_worker_device_type():
+    # gpu_type not stamped on the instance: fall back to the worker's device.
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=25,
+        ),
+        gpu_type=None,
+        gpu_indexes=[],
+        gpu_devices=[_gpu_device(device_type="cuda")],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert "nvidia.com/gpu.sliced" in resources
+
+
+def test_vgpu_unresolvable_resource_base_fails_closed():
+    # No GPU type anywhere: refuse to build the request rather than deploy
+    # without isolation.
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=40,
+        ),
+        gpu_type=None,
+        gpu_indexes=[],
+        gpu_devices=[],
+    )
+
+    with pytest.raises(RuntimeError, match="gpu_type_selector"):
+        backend._get_configured_resources()
+
+
+def test_vgpu_unknown_gpu_type_fails_closed():
+    backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=40,
+        ),
+        gpu_type="not-a-backend",
+        gpu_indexes=[],
+        gpu_devices=[_gpu_device(device_type="not-a-backend")],
+    )
+
+    with pytest.raises(RuntimeError, match="gpu_type_selector"):
+        backend._get_configured_resources()
+
+
+# --- Non-vGPU stays bit-identical --- #
+
+
+def test_non_vgpu_resources_unchanged():
+    backend = _backend(
+        gpu_indexes=[0, 1],
+        gpu_devices=[_gpu_device(index=0), _gpu_device(index=1)],
+    )
+
+    resources = backend._get_configured_resources()
+
+    assert dict(resources) == {"nvidia.com/devices": "0,1"}
+
+
+# --- WorkloadPlan instance_type handoff --- #
+
+
+@pytest.fixture
+def passthrough_transform(monkeypatch):
+    # Keep _transform_workload_plan deployer-agnostic: the docker transform is
+    # covered elsewhere and irrelevant to the instance_type handoff.
+    monkeypatch.setattr(
+        base_module, "transform_workload_plan", lambda _c, w, _f=None: w
+    )
+
+
+def _plan_backend(gpu_type_selector):
+    backend = _backend(gpu_type_selector=gpu_type_selector)
+    backend._config = types.SimpleNamespace(system_default_container_registry=None)
+    backend._fallback_registry = None
+    return backend
+
+
+def test_vgpu_workload_carries_instance_type(passthrough_transform):
+    backend = _plan_backend(
+        GPUTypeSelector(type=TYPE_NAME, accelerator_sliced_memory_percentage=40)
+    )
+    plan = WorkloadPlan(name="w1")
+
+    backend._transform_workload_plan(plan)
+
+    assert plan.instance_type == TYPE_NAME
+
+
+def test_vgpu_whole_card_exclusive_carries_instance_type(passthrough_transform):
+    backend = _plan_backend(
+        GPUTypeSelector(
+            type=TYPE_NAME,
+            accelerator_sliced_memory_percentage=0,
+            accelerator_sliced_cores_percentage=0,
+        )
+    )
+    plan = WorkloadPlan(name="w1")
+
+    backend._transform_workload_plan(plan)
+
+    assert plan.instance_type == TYPE_NAME
+
+
+def test_non_vgpu_workload_instance_type_untouched(passthrough_transform):
+    backend = _plan_backend(None)
+    plan = WorkloadPlan(name="w1")
+
+    backend._transform_workload_plan(plan)
+
+    assert plan.instance_type is None
+    assert plan.labels is None
+
+
+@pytest.mark.parametrize("cpu_millicores", [None, 1250])
+def test_a_role_that_takes_no_accelerator_claims_no_slice(cpu_millicores):
+    """`gpu_type_selector` is a Model-level field every role inherits by
+    projection, so a managed router asked the device plugin for a slice of the
+    very card its own prefill and decode were sharing. Measured on a live
+    cluster: the scheduler had correctly placed it with no VRAM claim, the
+    container asked anyway, and nothing failed — the group ran, one card
+    carrying three 40% claims where two were intended."""
+    from types import SimpleNamespace
+
+    from l2m_manage.schemas.models import (
+        ComputedResourceClaim,
+        DisaggregationSpec,
+        GPUTypeSelector,
+        Model,
+        PDModeEnum,
+        RoleSpec,
+        SourceEnum,
+    )
+    from l2m_manage.worker.backends.base import InferenceServer
+
+    model = Model(
+        id=1,
+        name="m",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        gpu_type_selector=GPUTypeSelector(
+            type="a-pool", accelerator_sliced_memory_percentage=40
+        ),
+        roles=[
+            RoleSpec(name="prefill", replicas=1),
+            RoleSpec(name="router", replicas=1),
+        ],
+        disaggregation=DisaggregationSpec(mode=PDModeEnum.VLLM_NIXL),
+    )
+
+    def _resources(role):
+        fake = SimpleNamespace(
+            _model=model,
+            _model_spec=model,
+            _model_instance=SimpleNamespace(
+                role=role,
+                computed_resource_claim=ComputedResourceClaim(
+                    cpu_millicores=cpu_millicores
+                ),
+            ),
+            _get_vgpu_configured_resources=lambda r: "asked-for-a-slice",
+        )
+        # The real one, bound: what the router asks for *instead* of a slice is
+        # the other half of this test's subject.
+        fake._get_accelerator_free_resources = (
+            lambda r: InferenceServer._get_accelerator_free_resources(fake, r)
+        )
+        return InferenceServer._get_configured_resources(fake)
+
+    router = _resources("router")
+    assert router != "asked-for-a-slice"
+    assert _resources("prefill") == "asked-for-a-slice"
+
+    # Not merely "no slice": a Pod with no requests at all is invisible to
+    # kubelet admission, so the router declares the floor it actually needs.
+    from l2m_manage.schemas.models import ROUTER_DEFAULT_CPU, ROUTER_DEFAULT_MEMORY
+
+    assert router["cpu"] == (1.25 if cpu_millicores is not None else ROUTER_DEFAULT_CPU)
+    assert router["memory"] == ROUTER_DEFAULT_MEMORY
+
+
+# --- RDMA declaration --- #
+
+
+@pytest.mark.parametrize(
+    "resources,expected",
+    [
+        ({"nvidia.com/devices": "0,1"}, True),
+        ({"nvidia.com/gpu.sliced": "1"}, True),
+        ({"amd.com/gpu.partitioned": "1"}, True),
+        ({"huawei.com/devices": "0"}, True),
+        ({"cpu": 2, "memory": "4Gi"}, False),
+        ({}, False),
+    ],
+)
+def test_should_enable_rdma_inspects_resources(resources, expected):
+    backend = _backend()
+    assert backend._should_enable_rdma(resources) is expected
+
+
+def test_should_enable_rdma_respects_vgpu_selector_and_devices_without_resources():
+    vgpu_backend = _backend(
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME, accelerator_sliced_memory_percentage=40
+        ),
+        gpu_indexes=[],
+        gpu_devices=[],
+    )
+    assert vgpu_backend._should_enable_rdma() is True
+
+    gpu_backend = _backend(gpu_indexes=[0], gpu_devices=[_gpu_device(index=0)])
+    assert gpu_backend._should_enable_rdma() is True
+
+    cpu_backend = _backend(gpu_indexes=[], gpu_devices=[])
+    assert cpu_backend._should_enable_rdma() is False
+
+
+def test_should_enable_rdma_excludes_accelerator_free_roles():
+    from l2m_manage.schemas.models import Model, RoleSpec
+
+    model = Model(
+        id=1,
+        name="m",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        gpu_type_selector=GPUTypeSelector(
+            type=TYPE_NAME, accelerator_sliced_memory_percentage=40
+        ),
+        roles=[
+            RoleSpec(name="prefill", replicas=1),
+            RoleSpec(name="router", replicas=1),
+        ],
+    )
+    backend = _backend(gpu_type_selector=model.gpu_type_selector)
+    backend._model = model
+    backend._model_spec = model
+    backend._model_instance.role = "router"
+    assert backend._should_enable_rdma({"nvidia.com/devices": "0"}) is False
+
+    backend._model_instance.role = "prefill"
+    assert backend._should_enable_rdma({"nvidia.com/gpu.sliced": "1"}) is True
+
+
+@pytest.mark.parametrize(
+    "gpu_type_selector,gpu_indexes,gpu_devices",
+    [
+        (None, [0], [_gpu_device(index=0)]),
+        (
+            GPUTypeSelector(type=TYPE_NAME, accelerator_sliced_memory_percentage=40),
+            [],
+            [],
+        ),
+    ],
+)
+def test_vllm_create_workload_enables_rdma_on_engine_only_not_ray_head(
+    monkeypatch, gpu_type_selector, gpu_indexes, gpu_devices
+):
+    from l2m_manage.worker.backends.vllm import VLLMServer
+
+    backend = VLLMServer.__new__(VLLMServer)
+    backend._model = types.SimpleNamespace(
+        gpu_type_selector=gpu_type_selector,
+        backend_parameters=[],
+        env={},
+        roles=[],
+    )
+    backend._model_instance = ModelInstance(
+        name="vllm-distributed",
+        model_id=1,
+        model_name="model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        worker_ip="10.0.0.1",
+        gpu_indexes=gpu_indexes,
+        gpu_type="cuda",
+    )
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        ip="10.0.0.1",
+        status=types.SimpleNamespace(gpu_devices=gpu_devices or [_gpu_device(index=0)]),
+    )
+    backend._config = types.SimpleNamespace(
+        ray_port_range="40000-40020",
+        system_default_container_registry=None,
+    )
+    backend._fallback_registry = None
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_configured_files = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._executor_backend = lambda: "ray"
+    backend._transform_workload_plan = lambda plan: plan
+
+    captured = []
+    monkeypatch.setattr(
+        "l2m_manage.worker.backends.vllm.create_workload", captured.append
+    )
+
+    backend._create_workload(
+        types.SimpleNamespace(
+            name="vllm-w1",
+            distributed_leader=True,
+            distributed_follower=False,
+            distributed=True,
+        ),
+        ["vllm", "serve"],
+        None,
+        ["/models/m"],
+        {},
+        "vllm/vllm-openai:latest",
+    )
+
+    plan = captured[0]
+    run_container = next(c for c in plan.containers if c.name == "default")
+    sidecar_container = next(c for c in plan.containers if c.name == "ray-head")
+    assert getattr(run_container, "rdma", False) is True
+    assert run_container.execution.privileged is True
+    assert getattr(sidecar_container, "rdma", False) is False
+
+
+@pytest.mark.parametrize(
+    "gpu_type, gpu_devices, distributed_leader, expect_pid_shared",
+    [
+        ("cuda", [_gpu_device(index=0)], True, True),
+        ("cuda", [_gpu_device(index=0)], False, False),
+        (
+            "ascend",
+            [
+                types.SimpleNamespace(
+                    index=0,
+                    type="ascend",
+                    vendor="ascend",
+                    arch_family="Ascend950PR",
+                )
+            ],
+            True,
+            True,
+        ),
+    ],
+    ids=["cuda-leader", "ray-follower", "ascend-a5-leader"],
+)
+def test_vllm_create_workload_shares_pid_namespace_for_ray_head_sidecar(
+    monkeypatch, gpu_type, gpu_devices, distributed_leader, expect_pid_shared
+):
+    from l2m_manage.worker.backends.vllm import VLLMServer
+
+    backend = VLLMServer.__new__(VLLMServer)
+    backend._model = types.SimpleNamespace(
+        gpu_type_selector=None,
+        backend_parameters=[],
+        env={},
+        roles=[],
+    )
+    backend._model_instance = ModelInstance(
+        name="vllm-distributed",
+        model_id=1,
+        model_name="model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        worker_ip="10.0.0.1",
+        gpu_indexes=[0],
+        gpu_type=gpu_type,
+    )
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        ip="10.0.0.1",
+        status=types.SimpleNamespace(gpu_devices=gpu_devices),
+    )
+    backend._config = types.SimpleNamespace(
+        ray_port_range="40000-40020",
+        system_default_container_registry=None,
+    )
+    backend._fallback_registry = None
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_configured_files = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._executor_backend = lambda: "ray"
+    backend._transform_workload_plan = lambda plan: plan
+
+    captured = []
+    monkeypatch.setattr(
+        "l2m_manage.worker.backends.vllm.create_workload", captured.append
+    )
+
+    backend._create_workload(
+        types.SimpleNamespace(
+            name="vllm-w1",
+            distributed_leader=distributed_leader,
+            distributed_follower=not distributed_leader,
+            distributed=True,
+        ),
+        ["vllm", "serve"],
+        None,
+        ["/models/m"],
+        {},
+        "vllm/vllm-openai:latest",
+    )
+
+    plan = captured[0]
+    has_sidecar = any(c.name == "ray-head" for c in plan.containers)
+    assert has_sidecar is distributed_leader
+    assert plan.pid_shared is expect_pid_shared
+
+
+def test_sglang_create_workload_enables_rdma_while_smg_stays_disabled(monkeypatch):
+    from l2m_manage.schemas.models import ModelInstanceComponent
+    from l2m_manage.utils.model_instance_workers import SGLangRouting
+    from l2m_manage.worker.backends.sglang import SGLangServer, build_sglang_smg_workload
+
+    backend = SGLangServer.__new__(SGLangServer)
+    backend._model = types.SimpleNamespace(
+        gpu_type_selector=None,
+        backend_parameters=[],
+        env={},
+        roles=[],
+    )
+    backend._model_instance = ModelInstance(
+        name="sglang-inst",
+        model_id=1,
+        model_name="model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        gpu_indexes=[0],
+        gpu_type="cuda",
+    )
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        ip="10.0.0.1",
+        status=types.SimpleNamespace(gpu_devices=[_gpu_device(index=0)]),
+    )
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._transform_workload_plan = lambda plan: plan
+
+    captured = []
+    monkeypatch.setattr(
+        "l2m_manage.worker.backends.sglang.create_workload", captured.append
+    )
+
+    backend._create_workload(
+        types.SimpleNamespace(name="sglang-w1"),
+        ["sglang", "serve"],
+        None,
+        ["/models/m"],
+        {},
+        "lmsysorg/sglang:latest",
+    )
+
+    run_container = captured[0].containers[0]
+    assert getattr(run_container, "rdma", False) is True
+    assert run_container.execution.privileged is True
+
+    smg_plan = build_sglang_smg_workload(
+        name="smg-w1",
+        image="lmsysorg/sglang:latest",
+        routing=SGLangRouting(policy="round_robin"),
+        component=ModelInstanceComponent(
+            kind="sglang_smg", api_port=40002, metrics_port=40003
+        ),
+        worker_ip="10.0.0.1",
+        engine_url="http://10.0.0.1:40000",
+    )
+    assert getattr(smg_plan.containers[0], "rdma", False) is False
+
+
+def test_ascend_mindie_create_workload_enables_rdma(monkeypatch):
+    from l2m_manage.worker.backends.ascend_mindie import AscendMindIEServer
+
+    backend = AscendMindIEServer.__new__(AscendMindIEServer)
+    backend._model = types.SimpleNamespace(gpu_type_selector=None, roles=[])
+    backend._model_instance = ModelInstance(
+        name="mindie-inst",
+        model_id=1,
+        model_name="model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        gpu_indexes=[0],
+        gpu_type="cann",
+    )
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        ip="10.0.0.1",
+        status=types.SimpleNamespace(
+            gpu_devices=[_gpu_device(index=0, device_type="cann")]
+        ),
+    )
+    backend._get_configured_image = lambda backend=None: "mindie:latest"
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._transform_workload_plan = lambda plan: plan
+
+    captured = []
+    monkeypatch.setattr(
+        "l2m_manage.worker.backends.ascend_mindie.create_workload", captured.append
+    )
+
+    backend._create_workload(
+        types.SimpleNamespace(name="mindie-w1", distributed=False),
+        None,
+        None,
+        ["mindie", "--port", "8080"],
+        {},
+        [],
+        None,
+    )
+
+    run_container = captured[0].containers[0]
+    assert getattr(run_container, "rdma", False) is True
+    assert run_container.execution.privileged is True
+
+
+def test_vox_box_create_workload_enables_rdma_only_when_gpus_present(monkeypatch):
+    from l2m_manage.worker.backends.vox_box import VoxBoxServer
+
+    def _run(gpu_indexes, gpu_devices):
+        backend = VoxBoxServer.__new__(VoxBoxServer)
+        backend._model = types.SimpleNamespace(gpu_type_selector=None, roles=[])
+        backend._model_instance = ModelInstance(
+            name="vox-inst",
+            model_id=1,
+            model_name="model",
+            source=SourceEnum.HUGGING_FACE,
+            huggingface_repo_id="org/repo",
+            worker_id=1,
+            gpu_indexes=gpu_indexes,
+            gpu_type="cuda" if gpu_devices else None,
+        )
+        backend._worker = types.SimpleNamespace(
+            id=1,
+            ip="10.0.0.1",
+            status=types.SimpleNamespace(gpu_devices=gpu_devices),
+        )
+        backend._get_configured_image = lambda: "voxbox:latest"
+        backend._get_configured_mounts = lambda: []
+        backend._get_configured_ports = lambda: []
+        backend._get_container_env_config = lambda env: types.SimpleNamespace(
+            user=0, group=0, shm_size_gib=1
+        )
+        backend._host_ipc_enabled = lambda: False
+        backend._transform_workload_plan = lambda plan: plan
+
+        captured = []
+        monkeypatch.setattr(
+            "l2m_manage.worker.backends.vox_box.create_workload", captured.append
+        )
+        backend._create_workload(
+            types.SimpleNamespace(name="vox-w1"),
+            None,
+            None,
+            ["vox-box", "start"],
+            {},
+        )
+        return captured[0].containers[0]
+
+    gpu_container = _run([0], [_gpu_device(index=0)])
+    assert getattr(gpu_container, "rdma", False) is True
+    assert gpu_container.execution.privileged is True
+
+    cpu_container = _run([], [])
+    assert getattr(cpu_container, "rdma", False) is False
+
+
+@pytest.mark.parametrize(
+    "role,expected_rdma,expected_privileged",
+    [
+        ("decode", True, True),
+        ("router", False, False),
+    ],
+)
+def test_custom_create_workload_rdma_follows_accelerator_role(
+    monkeypatch, role, expected_rdma, expected_privileged
+):
+    from l2m_manage.schemas.models import DisaggregationSpec, Model, PDModeEnum, RoleSpec
+
+    model = Model(
+        id=1,
+        name="pd-model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        image_name="custom/engine:latest",
+        disaggregation=DisaggregationSpec(mode=PDModeEnum.VLLM_NIXL),
+        roles=[
+            RoleSpec(name="decode", replicas=1),
+            RoleSpec(name="router", replicas=1, run_command="custom-router"),
+        ],
+    )
+    backend = CustomServer.__new__(CustomServer)
+    backend._model_spec = model
+    backend._model = model
+    backend._model_instance = ModelInstance(
+        name=f"custom-{role}",
+        model_id=1,
+        model_name="pd-model",
+        source=SourceEnum.HUGGING_FACE,
+        huggingface_repo_id="org/repo",
+        worker_id=1,
+        role=role,
+        gpu_indexes=[0] if role == "decode" else [],
+        gpu_type="cuda" if role == "decode" else None,
+    )
+    backend._worker = types.SimpleNamespace(
+        id=1,
+        ip="10.0.0.1",
+        status=types.SimpleNamespace(gpu_devices=[_gpu_device(index=0)]),
+    )
+    backend._config = types.SimpleNamespace(
+        log_otlp_endpoint=None,
+        effective_trace_otlp_endpoint=None,
+        _local_trace_proxy_endpoint=None,
+    )
+    backend._clientset = types.SimpleNamespace(headers={})
+    backend._get_configured_image = lambda: "custom/engine:latest"
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._transform_workload_plan = lambda plan, **_: plan
+
+    captured = []
+    monkeypatch.setattr(
+        "l2m_manage.worker.backends.custom.create_workload", captured.append
+    )
+
+    backend._create_workload(
+        types.SimpleNamespace(name=f"custom-{role}-w"),
+        ["serve"],
+        ["--port", "8000"],
+        {},
+    )
+
+    run_container = captured[0].containers[0]
+    assert getattr(run_container, "rdma", False) is expected_rdma
+    assert run_container.execution.privileged is expected_privileged
+
+# Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md.

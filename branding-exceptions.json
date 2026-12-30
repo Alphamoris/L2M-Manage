@@ -1,0 +1,38 @@
+[
+  {
+    "reason": "Published Python packages and their environment settings are external dependencies.",
+    "pattern": "gpustack[_-](?:runtime|runner|higress[_-]plugins)\\b|GPUSTACK_(?:RUNTIME|RUNNER)_"
+  },
+  {
+    "reason": "Shared console components retain their published npm package name.",
+    "pattern": "@gpustack/core-ui"
+  },
+  {
+    "reason": "Controller CRD API groups and runtime labels are interoperability contracts.",
+    "pattern": "gpustack\\.(?:ai|io)\\b"
+  },
+  {
+    "reason": "Gateway HTTP headers are shared with the published external plugins.",
+    "pattern": "(?i)x-gpustack-[a-z0-9*-]*"
+  },
+  {
+    "reason": "External tool, inference engine, controller image, and model coordinates are published artifacts.",
+    "pattern": "gpustack/(?:gpustack-operator|runner|runtime|mirrored-[a-z0-9-]*|benchmark-runner|ssh-server|model-transfer|llm-router|gguf-parser-go|vox-box|fastfetch|higress-plugins|community-inference-backends|deepinfer-server|tokenspeed|vllm-openai|CosyVoice[a-zA-Z0-9.-]*|faster-[a-zA-Z0-9.-]*|qwen3_[a-zA-Z0-9_-]*|Qwen3-[a-zA-Z0-9.-]*|EAGLE3-[a-zA-Z0-9.-]*|DeepSeek-[a-zA-Z0-9.-]*|GLM-[a-zA-Z0-9.-]*)\\b"
+  },
+  {
+    "reason": "Existing third-party runtime tool mirror; configurable in ToolsManager.",
+    "pattern": "gpustack-1303613262\\.cos\\.ap-guangzhou\\.myqcloud\\.com"
+  },
+  {
+    "reason": "Published controller binaries and gateway plugin identifiers must remain resolvable.",
+    "pattern": "gpustack-(?:operator|ip-acl|mcp-provider|rate-limit|lb(?:-[a-z0-9-]+)?|set-header-pre-route|ext-auth|ai-proxy|generic-proxy-router|token-usage|model)\\b"
+  },
+  {
+    "reason": "Python standard library and Kubernetes fields retain their technical names.",
+    "pattern": "__operator_version__|L2M_MANAGE_OPERATOR_VERSION|operator\\.jinja|\\boperator\\b"
+  },
+  {
+    "reason": "Third-party vendor controller names are independent products.",
+    "pattern": "(?:NVIDIA GPU|AMD GPU|Hygon DCU|MetaX GPU|MT GPU) Operator|ix-GPU-Operator|generaldocs_ix_gpu_operator"
+  }
+]

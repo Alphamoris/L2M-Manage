@@ -1,0 +1,107 @@
+---
+translation_status: translated
+---
+
+# RAGFlow との連携 { #integrate-with-ragflow }
+
+RAGFlow を L2M Manage と連携させると、ローカルにデプロイした LLM、ビジョンモデル、埋め込み、リランキング、音声認識、音声合成を利用できます。RAGFlow は L2M Manage で実行中のモデルを自動で検出するため、一度接続すれば、追加するモデルを選ぶだけです。
+
+!!! note
+
+    このガイドには、L2M Manage 設定カードが追加された RAGFlow v1.0.0-rc3 より後のバージョンが必要です。
+
+## モデルのデプロイ { #deploying-models }
+
+1. L2M Manage UI の `Deployments` ページで `Deploy Model` をクリックし、必要なモデルをデプロイします。RAGFlow が検出できるのは実行中でルートを持つモデルのみのため、`Enable Model Route` は選択したままにしてください。モデルの例：
+
+    | モデル | RAGFlow での種類 |
+    | --- | --- |
+    | `qwen3-4b` | Chat |
+    | `qwen2.5-vl-3b-instruct` | Chat + Vision |
+    | `bge-m3` | Embedding |
+    | `bge-reranker-v2-m3` | Rerank |
+    | `faster-whisper-small` | Speech to text |
+    | `cosyvoice2-0.5b` | Text to speech |
+
+2. 各モデルのレプリカの準備が完了するまで待ちます：
+
+
+
+## API キーの作成 { #create-an-api-key }
+
+1. `Access Control` > `API Keys` ページで `Add API Key` をクリックします。
+
+2. 名前を入力し、`Access Permissions` で `Model Access` を選択したまま `All models` にします。`Expiration` の既定値は `1 month` のため、RAGFlow でこのキーを使い続ける場合はより長い期間を選択してください。その後 `Save` をクリックします。
+
+
+
+3. API キーをコピーして保存します。以降、`API Keys` ページにはマスクされた値のみが表示されます。
+
+## RAGFlow への L2M Manage の統合 { #integrating-l2m-manage-into-ragflow }
+
+1. RAGFlow UI を開き、右上のアバターをクリックして `Model providers` を開き、`Available models` から `L2M Manage` を選択します。
+
+2. 次の項目を入力し、`Connect` をクリックします：
+
+    - Instance name：RAGFlow でこの L2M Manage サーバーを識別する任意の名前（例：`l2m-manage`）。
+    - L2M Manage server URL：`http://your-l2m-manage-url`（`/v1` パスは付けません）。カスタムポートを使用する場合はポートも含めます。`localhost` は RAGFlow コンテナを指すため使用しないでください。L2M Manage と RAGFlow が同じホストで動作している場合は `http://host.docker.internal:<port>` を使用できます。
+    - API key：先ほどコピーした API キー。
+
+3. RAGFlow は実行中のモデルを種類ごとにグループ化し、コンテキスト長とともに一覧表示します。追加しないモデルのチェックを外します。L2M Manage はモデルが画像を受け付けるかどうかを報告しないため、`qwen2.5-vl-3b-instruct` などのビジョンモデルは `Chat + Vision` に設定してください：
+
+
+
+    接続に失敗すると、RAGFlow はフォームの下に理由を表示します：
+
+    - `L2M Manage rejected this API key.`：`Access Control` > `API Keys` で API キーを確認してください。
+    - `Cannot reach this server from RAGFlow.`：RAGFlow コンテナ内から URL とポートを確認してください。たとえば、RAGFlow の `docker` ディレクトリで次のコマンドを実行すると、`"ok"` が返るはずです：
+
+        ```bash
+        docker compose exec ragflow-cpu curl http://your-l2m-manage-url/healthz
+        ```
+
+4. 一覧の下部にある `Add 6 models` をクリックします（数字は選択したモデル数に応じて変わります）。追加したモデルがインスタンスに表示されます：
+
+
+
+    後から L2M Manage にモデルを追加でデプロイした場合は、インスタンスの `Refresh` をクリックすると検出して追加できます。
+
+5. `Set default models` をクリックし、種類ごとにモデルを選択します。選択はすぐに保存されます：
+
+
+
+## モデルの利用 { #using-the-models }
+
+これで `Dataset` と `Chat` でモデルを利用できます。簡単な例を示します：
+
+1. `Dataset` でデータセットを作成します。既定の埋め込みモデルはすでに選択されています：
+
+
+
+2. `Add file` > `Upload file` をクリックし、`Parse on creation` をオンにして、ファイルを選択し `Save` をクリックします。解析が完了すると、ファイルにチャンク数が表示されます：
+
+
+
+3. `Retrieval testing` を開き、`Rerank model` を `bge-reranker-v2-m3` に設定し、質問を入力して `Run` をクリックします：
+
+
+
+4. `Chat` でチャットを作成して開きます。右上の設定アイコンをクリックし、`Datasets` でデータセットを選択し、`Model` のチャットモデルを確認して `Save` をクリックします：
+
+
+
+    `Retrieval testing` で選択したリランクモデルはチャットには適用されません。チャットの検索結果をリランクするには、同じ設定で `Advanced settings` > `Naive` を展開し、`Rerank model` を `bge-reranker-v2-m3` に設定して `Save` をクリックします。
+
+5. メッセージを送信すると、モデルと対話してデータセットを照会できます：
+
+
+
+6. 回答を読み上げるには、`Advanced settings` で `Text to speech` をオンにして `Save` をクリックします。回答にカーソルを合わせてスピーカーアイコンをクリックします。再生中は一時停止アイコンに変わります：
+
+
+
+7. 音声入力を使うには、メッセージ欄のマイクアイコンをクリックして話し、もう一度アイコンをクリックして停止します。RAGFlow は既定の音声認識モデルで録音を文字起こしし、メッセージとして送信します。
+
+8. 画像について対話するには、チャット設定で `Model` を `qwen2.5-vl-3b-instruct` に切り替え、回答に無関係なドキュメントの引用が混ざらないよう `Datasets` をクリアします。`Save` をクリックし、新しい会話を開始して、クリップアイコンで画像を添付し、質問を送信します：
+
+<!-- Modified for L2M Manage on 2026-12-30; see MODIFICATIONS.md. -->
